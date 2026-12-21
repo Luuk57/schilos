@@ -58,6 +58,14 @@
       gap: 10px;
       padding: 10px;
     }
+    body.pseudo-fs .desktop {
+      inset: 0 0 38px 0;
+      padding: 0;
+      gap: 0;
+      grid-template-columns: 0 1fr;
+    }
+    body.pseudo-fs .sidebar { display: none; }
+    body.pseudo-fs .taskbar { height: 38px; }
 
     .sidebar {
       padding: 6px;
@@ -111,7 +119,7 @@
     }
     .win-ctrls { display: flex; gap: 3px; }
     .win-ctrl {
-      width: 20px;
+      width: 22px;
       height: 18px;
       padding: 0;
       font-size: 11px;
@@ -119,6 +127,7 @@
       line-height: 1;
       text-align: center;
       cursor: pointer;
+      color: var(--dark);
     }
     .win-body {
       flex: 1;
@@ -229,7 +238,7 @@
       gap: 8px;
       z-index: 100;
     }
-    .tb-left { display: flex; align-items: center; gap: 6px; }
+    .tb-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .start-btn { padding: 4px 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; cursor: pointer; }
     .tb-tray {
       padding: 4px 10px;
@@ -241,10 +250,7 @@
       font-size: 0.9em;
     }
 
-    /* Matrixprinter-rapport (verborgen op scherm, zichtbaar bij print/PDF) */
-    .matrix-sheet {
-      display: none;
-    }
+    .matrix-sheet { display: none; }
 
     @media print {
       html, body {
@@ -315,7 +321,7 @@
         <span id="winTitle">L. Wagt Systems 95 - Vochtbeperking</span>
         <div class="win-ctrls">
           <button class="win-ctrl raised" title="Minimaliseren">_</button>
-          <button class="win-ctrl raised" title="Maximaliseren">□</button>
+          <button class="win-ctrl raised" id="winFsBtn" title="Volledig beeld">⛶</button>
           <button class="win-ctrl raised" title="Sluiten">X</button>
         </div>
       </div>
@@ -329,6 +335,7 @@
       <button class="btn raised" id="pull">↓ Ophalen</button>
       <button class="btn raised" id="push">↑ Sync Sheets</button>
       <button class="btn raised" id="openPrint">🖨 Matrix PDF</button>
+      <button class="btn raised" id="fullscreenBtn">⛶ Volledig beeld</button>
     </div>
     <div class="tb-tray sunken">
       <span id="sync">Lokaal</span>
@@ -337,7 +344,6 @@
     </div>
   </footer>
 
-  <!-- Matrixprinter PDF-container -->
   <section class="matrix-sheet" id="matrixSheet"></section>
 
   <script>
@@ -398,6 +404,58 @@
 
     const saveLocal = () => localStorage.setItem(CACHE_KEY, JSON.stringify(db));
 
+    function isFullscreenActive() {
+      return Boolean(document.fullscreenElement || document.webkitFullscreenElement) || document.body.classList.contains("pseudo-fs");
+    }
+
+    function updateFullscreenButtons() {
+      const active = isFullscreenActive();
+      const label = active ? "🗗 Venster" : "⛶ Volledig beeld";
+      const tbBtn = document.getElementById("fullscreenBtn");
+      const winBtn = document.getElementById("winFsBtn");
+      if (tbBtn) tbBtn.textContent = label;
+      if (winBtn) {
+        winBtn.textContent = active ? "🗗" : "⛶";
+        winBtn.title = active ? "Terug naar venster" : "Volledig beeld";
+      }
+    }
+
+    async function toggleFullscreen() {
+      const nativeFs = document.fullscreenElement || document.webkitFullscreenElement;
+      if (nativeFs) {
+        try {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch {}
+        document.body.classList.remove("pseudo-fs");
+        updateFullscreenButtons();
+        return;
+      }
+
+      if (document.body.classList.contains("pseudo-fs")) {
+        document.body.classList.remove("pseudo-fs");
+        updateFullscreenButtons();
+        return;
+      }
+
+      const root = document.documentElement;
+      try {
+        if (root.requestFullscreen) {
+          await root.requestFullscreen();
+        } else if (root.webkitRequestFullscreen) {
+          await root.webkitRequestFullscreen();
+        } else {
+          document.body.classList.toggle("pseudo-fs");
+        }
+      } catch {
+        document.body.classList.toggle("pseudo-fs");
+      }
+      updateFullscreenButtons();
+    }
+
+    document.addEventListener("fullscreenchange", updateFullscreenButtons);
+    document.addEventListener("webkitfullscreenchange", updateFullscreenButtons);
+
     async function pull() {
       const url = (db.Config.gasUrl || DEFAULT_GAS_URL).trim();
       setSync("Ophalen...");
@@ -436,6 +494,8 @@
     document.getElementById("push").onclick = push;
     document.getElementById("startBtn").onclick = () => { cur = "config"; renderMenu(); render(); };
     document.getElementById("openPrint").onclick = () => { cur = "export"; renderMenu(); render(); };
+    document.getElementById("fullscreenBtn").onclick = toggleFullscreen;
+    document.getElementById("winFsBtn").onclick = toggleFullscreen;
     setInterval(() => { document.getElementById("clk").textContent = new Date().toLocaleTimeString("nl-NL"); }, 1000);
 
     const today = () => new Date().toISOString().slice(0, 10);
@@ -833,6 +893,7 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
       }
     }
 
+    updateFullscreenButtons();
     renderMenu();
     render();
     pull();
