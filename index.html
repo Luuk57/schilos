@@ -188,6 +188,7 @@
       font-size: 1em;
       color: var(--dark);
     }
+    input[type="checkbox"] { width: auto; margin-right: 6px; }
     textarea { min-height: 150px; font-family: var(--mono); }
 
     .meter { margin: 8px 0; }
@@ -240,6 +241,63 @@
       font-size: 0.9em;
     }
 
+    /* Matrixprinter-rapport (verborgen op scherm, zichtbaar bij print/PDF) */
+    .matrix-sheet {
+      display: none;
+    }
+
+    @media print {
+      html, body {
+        overflow: visible !important;
+        height: auto !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 11pt !important;
+      }
+      .desktop, .taskbar { display: none !important; }
+      .matrix-sheet {
+        display: block !important;
+        font-family: "Courier New", Courier, monospace !important;
+        color: #000000 !important;
+        padding: 12px 26px;
+        background:
+          radial-gradient(circle, #000 1.4px, transparent 1.7px) 8px 14px / 100% 28px repeat-y,
+          radial-gradient(circle, #000 1.4px, transparent 1.7px) calc(100% - 8px) 14px / 100% 28px repeat-y;
+      }
+      .mx-hdr {
+        border-top: 2px dashed #000;
+        border-bottom: 2px dashed #000;
+        padding: 8px 0;
+        margin-bottom: 12px;
+        white-space: pre-wrap;
+      }
+      .mx-sec { margin: 14px 0; }
+      .mx-sec-title {
+        font-weight: 700;
+        border-bottom: 1px dashed #000;
+        margin-bottom: 6px;
+        padding-bottom: 2px;
+      }
+      .mx-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: transparent !important;
+      }
+      .mx-table th, .mx-table td {
+        border: none !important;
+        border-bottom: 1px dotted #000 !important;
+        padding: 3px 6px !important;
+        background: transparent !important;
+        font-size: 10pt;
+      }
+      .mx-ftr {
+        margin-top: 16px;
+        border-top: 2px dashed #000;
+        padding-top: 8px;
+        text-align: center;
+      }
+    }
+
     @media (max-width: 780px) {
       .desktop { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
       .sidebar { flex-direction: row; overflow-x: auto; }
@@ -270,6 +328,7 @@
       <button class="start-btn raised" id="startBtn">⊞ Start</button>
       <button class="btn raised" id="pull">↓ Ophalen</button>
       <button class="btn raised" id="push">↑ Sync Sheets</button>
+      <button class="btn raised" id="openPrint">🖨 Matrix PDF</button>
     </div>
     <div class="tb-tray sunken">
       <span id="sync">Lokaal</span>
@@ -277,6 +336,9 @@
       <span id="clk">00:00:00</span>
     </div>
   </footer>
+
+  <!-- Matrixprinter PDF-container -->
+  <section class="matrix-sheet" id="matrixSheet"></section>
 
   <script>
     const CACHE_KEY = "lwagt_95_v1";
@@ -324,6 +386,7 @@
       { id: "cameras", icon: "📷", label: "Camera Grid" },
       { id: "notities", icon: "📝", label: "Notities" },
       { id: "agenda", icon: "📅", label: "Agenda" },
+      { id: "export", icon: "🖨️", label: "Matrix PDF" },
       { id: "config", icon: "⚙️", label: "Systeemconfig" }
     ];
     let cur = "vocht";
@@ -372,10 +435,116 @@
     document.getElementById("pull").onclick = pull;
     document.getElementById("push").onclick = push;
     document.getElementById("startBtn").onclick = () => { cur = "config"; renderMenu(); render(); };
+    document.getElementById("openPrint").onclick = () => { cur = "export"; renderMenu(); render(); };
     setInterval(() => { document.getElementById("clk").textContent = new Date().toLocaleTimeString("nl-NL"); }, 1000);
 
     const today = () => new Date().toISOString().slice(0, 10);
+    const daysAgoISO = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
     const barColor = (ratio) => ratio >= 1 ? "var(--err)" : ratio >= 0.75 ? "var(--warn)" : "var(--ok)";
+
+    function inRange(dateStr, startStr, endStr) {
+      if (!dateStr) return false;
+      const d = String(dateStr).slice(0, 10);
+      return (!startStr || d >= startStr) && (!endStr || d <= endStr);
+    }
+
+    function buildAndPrintMatrixPdf({ start, end, sections }) {
+      const fluid = (db.FluidLogs || []).filter(x => inRange(new Date(x.ts).toISOString().slice(0, 10), start, end));
+      const dialysis = (db.Dialysis || []).filter(x => inRange(x.dateStart || x.dateEnd, start, end));
+      const rides = (db.Rides || []).filter(x => inRange(x.date, start, end));
+      const archive = (db.Archive || []).filter(x => inRange(x.date, start, end));
+      const locator = (db.Locator || []).filter(x => inRange(new Date(x.ts).toISOString().slice(0, 10), start, end));
+      const agenda = (db.Agenda || []).filter(x => inRange(x.dateStart, start, end));
+
+      const totalMl = fluid.reduce((s, x) => s + Number(x.ml || 0), 0);
+
+      let html = `
+        <div class="mx-hdr">====================================================================
+L. WAGT SYSTEMS 95 // MATRIXPRINTER RAPPORT
+PERIODE : ${start || "BEGIN"}  T/M  ${end || "HEDEN"}
+AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
+====================================================================</div>
+      `;
+
+      if (sections.fluid) {
+        html += `
+          <div class="mx-sec">
+            <div class="mx-sec-title">[VOCHTBEPERKING] TOTAAL: ${totalMl} ML (${fluid.length} REGELS)</div>
+            <table class="mx-table">
+              <thead><tr><th>DATUM/TIJD</th><th>ITEM</th><th>ML</th></tr></thead>
+              <tbody>
+                ${fluid.map(x => `<tr><td>${new Date(x.ts).toLocaleString("nl-NL")}</td><td>${x.label}</td><td>${x.ml}</td></tr>`).join("") || `<tr><td colspan="3">GEEN GEGEVENS</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      if (sections.dialysis) {
+        html += `
+          <div class="mx-sec">
+            <div class="mx-sec-title">[DIALYSE & UF] DROOGGEWICHT: ${db.Config.dryWeight || 109} KG</div>
+            <table class="mx-table">
+              <thead><tr><th>NACHT</th><th>VOOR</th><th>UF</th><th>BD/HR</th></tr></thead>
+              <tbody>
+                ${dialysis.map(d => `<tr><td>${d.dateStart} &gt; ${d.dateEnd}</td><td>${d.preWeight} KG</td><td>${Number(d.uf).toFixed(1)} L</td><td>${d.sys||"-"}/${d.dia||"-"} ${d.hr||"-"}</td></tr>`).join("") || `<tr><td colspan="4">GEEN GEGEVENS</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      if (sections.rides) {
+        html += `
+          <div class="mx-sec">
+            <div class="mx-sec-title">[RITTENLOG] (${rides.length} RITTEN)</div>
+            <table class="mx-table">
+              <thead><tr><th>DATUM</th><th>CAT</th><th>NAAM</th><th>ROUTE</th></tr></thead>
+              <tbody>
+                ${rides.map(r => `<tr><td>${r.date}</td><td>${r.category}</td><td>${r.driver||"-"}</td><td>${r.from||"?"} &gt; ${r.to||"?"}</td></tr>`).join("") || `<tr><td colspan="4">GEEN GEGEVENS</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      if (sections.agenda) {
+        html += `
+          <div class="mx-sec">
+            <div class="mx-sec-title">[AGENDA]</div>
+            <table class="mx-table">
+              <thead><tr><th>START</th><th>EINDE</th><th>AFSPRAAK</th></tr></thead>
+              <tbody>
+                ${agenda.map(a => `<tr><td>${a.dateStart}</td><td>${a.dateEnd||"-"}</td><td>${a.title}</td></tr>`).join("") || `<tr><td colspan="3">GEEN GEGEVENS</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      if (sections.archive) {
+        html += `
+          <div class="mx-sec">
+            <div class="mx-sec-title">[ARCHIEF]</div>
+            ${archive.map(a => `<div>* ${a.date} [${a.category||"GEN"}] ${a.title}: ${a.text}</div>`).join("") || `<div>GEEN GEGEVENS</div>`}
+          </div>
+        `;
+      }
+
+      if (sections.locator) {
+        html += `
+          <div class="mx-sec">
+            <div class="mx-sec-title">[LOCATOR]</div>
+            ${locator.map(n => `<div>* ${new Date(n.ts).toLocaleString("nl-NL")} - ${n.label} ${n.note||""}</div>`).join("") || `<div>GEEN GEGEVENS</div>`}
+          </div>
+        `;
+      }
+
+      html += `<div class="mx-ftr">*** END OF REPORT — TEAR ALONG PERFORATION ***</div>`;
+      const sheet = document.getElementById("matrixSheet");
+      sheet.innerHTML = html;
+      window.print();
+    }
 
     function renderMenu() {
       const m = document.getElementById("menu");
@@ -446,10 +615,7 @@
           push(); render();
         });
 
-        document.getElementById("toggleTileMgr").onclick = () => {
-          showTileMgr = !showTileMgr;
-          render();
-        };
+        document.getElementById("toggleTileMgr").onclick = () => { showTileMgr = !showTileMgr; render(); };
 
         if (showTileMgr) {
           document.getElementById("tAdd").onclick = () => {
@@ -470,6 +636,52 @@
             push(); render();
           };
         }
+      } else if (cur === "export") {
+        el.innerHTML = `
+          <div class="group">
+            <div class="group-title">Matrixprinter PDF-export</div>
+            <div class="grid-3">
+              <div><label>Van datum</label><input class="sunken" id="pStart" type="date" value="${daysAgoISO(7)}"></div>
+              <div><label>Tot datum</label><input class="sunken" id="pEnd" type="date" value="${today()}"></div>
+              <div>
+                <label>Snelkeuze</label>
+                <div style="display:flex;gap:6px">
+                  <button class="btn raised btn-sm" id="p7">7d</button>
+                  <button class="btn raised btn-sm" id="p14">14d</button>
+                  <button class="btn raised btn-sm" id="p30">30d</button>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:12px;display:flex;gap:14px;flex-wrap:wrap">
+              <label style="display:flex;align-items:center"><input type="checkbox" id="chkFluid" checked>Vocht</label>
+              <label style="display:flex;align-items:center"><input type="checkbox" id="chkDial" checked>Dialyse</label>
+              <label style="display:flex;align-items:center"><input type="checkbox" id="chkRides" checked>Ritten</label>
+              <label style="display:flex;align-items:center"><input type="checkbox" id="chkAgenda">Agenda</label>
+              <label style="display:flex;align-items:center"><input type="checkbox" id="chkArch">Archief</label>
+              <label style="display:flex;align-items:center"><input type="checkbox" id="chkLoc">Locator</label>
+            </div>
+            <div style="margin-top:14px">
+              <button class="btn raised" id="btnPdf">🖨 Genereer Matrix PDF (Printvenster)</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("p7").onclick = () => { pStart.value = daysAgoISO(7); pEnd.value = today(); };
+        document.getElementById("p14").onclick = () => { pStart.value = daysAgoISO(14); pEnd.value = today(); };
+        document.getElementById("p30").onclick = () => { pStart.value = daysAgoISO(30); pEnd.value = today(); };
+        document.getElementById("btnPdf").onclick = () => {
+          buildAndPrintMatrixPdf({
+            start: pStart.value,
+            end: pEnd.value,
+            sections: {
+              fluid: chkFluid.checked,
+              dialysis: chkDial.checked,
+              rides: chkRides.checked,
+              agenda: chkAgenda.checked,
+              archive: chkArch.checked,
+              locator: chkLoc.checked
+            }
+          });
+        };
       } else if (cur === "dialyse") {
         const dry = Number(db.Config.dryWeight || 109);
         el.innerHTML = `
