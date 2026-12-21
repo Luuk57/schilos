@@ -33,7 +33,6 @@
       font-size: calc(14px * var(--scale));
     }
 
-    /* Klassieke 90s 3D-randen */
     .raised {
       background: var(--face);
       border-top: 2px solid var(--light);
@@ -140,6 +139,9 @@
       color: var(--navy);
       border-bottom: 1px solid var(--mid);
       padding-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
     .btn {
@@ -149,6 +151,7 @@
       color: var(--dark);
       cursor: pointer;
     }
+    .btn-sm { padding: 3px 8px; font-size: 0.85em; }
     .btn:active {
       border-top: 2px solid var(--dark);
       border-left: 2px solid var(--dark);
@@ -165,6 +168,16 @@
       font-weight: 700;
       cursor: pointer;
       text-align: center;
+    }
+
+    .tile-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 6px;
+      border-bottom: 1px solid #999;
+      background: #dfdfdf;
     }
 
     label { display: block; font-size: 0.85em; font-weight: 700; margin-bottom: 3px; }
@@ -204,7 +217,6 @@
     }
     .cam img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* Taakbalk onderaan */
     .taskbar {
       position: fixed;
       left: 0; right: 0; bottom: 0;
@@ -238,8 +250,7 @@
 </head>
 <body>
   <div class="desktop">
-    <aside class="sidebar raised" id="menu"></nav>
-    </aside>
+    <aside class="sidebar raised" id="menu"></aside>
 
     <section class="workspace raised">
       <div class="win-title">
@@ -270,9 +281,17 @@
   <script>
     const CACHE_KEY = "lwagt_95_v1";
     const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbw3vVNA8gDxetPfsoNjoWLYsi4TvL7JMXPibBtjbQnrT2abDMUwnW_lhqiVq63_wPzmaQ/exec";
+    const DEFAULT_FLUID_TILES = [
+      { label: "Slokje", ml: 50 },
+      { label: "Klein kopje", ml: 100 },
+      { label: "Koffie/Thee", ml: 150 },
+      { label: "Glas water", ml: 200 },
+      { label: "Grote mok", ml: 250 },
+      { label: "Beker", ml: 300 }
+    ];
 
     const def = {
-      Config: { scale: 1, dryWeight: 109, gasUrl: DEFAULT_GAS_URL },
+      Config: { scale: 1, dryWeight: 109, gasUrl: DEFAULT_GAS_URL, fluidTiles: structuredClone(DEFAULT_FLUID_TILES) },
       FluidLogs: [],
       Rides: [],
       Archive: [],
@@ -290,6 +309,9 @@
     let db = JSON.parse(localStorage.getItem(CACHE_KEY) || "null") || structuredClone(def);
     db.Config = { ...def.Config, ...(db.Config || {}) };
     if (!db.Config.gasUrl) db.Config.gasUrl = DEFAULT_GAS_URL;
+    if (!Array.isArray(db.Config.fluidTiles) || !db.Config.fluidTiles.length) {
+      db.Config.fluidTiles = structuredClone(DEFAULT_FLUID_TILES);
+    }
     db.Notes = { ...def.Notes, ...(db.Notes || {}) };
     if (!Array.isArray(db.Cameras) || !db.Cameras.length) db.Cameras = structuredClone(def.Cameras);
 
@@ -305,6 +327,7 @@
       { id: "config", icon: "⚙️", label: "Systeemconfig" }
     ];
     let cur = "vocht";
+    let showTileMgr = false;
 
     const setSync = (t) => { document.getElementById("sync").textContent = t; };
     const applyScale = () => { document.documentElement.style.setProperty("--scale", db.Config.scale || 1); };
@@ -322,6 +345,9 @@
         const keep = db.Config.gasUrl || DEFAULT_GAS_URL;
         db = { ...structuredClone(def), ...j.data };
         db.Config = { ...def.Config, ...(db.Config || {}), gasUrl: keep };
+        if (!Array.isArray(db.Config.fluidTiles) || !db.Config.fluidTiles.length) {
+          db.Config.fluidTiles = structuredClone(DEFAULT_FLUID_TILES);
+        }
         db.Notes = { ...def.Notes, ...(db.Notes || {}) };
         saveLocal(); applyScale(); render();
         setSync("Sync OK");
@@ -368,26 +394,82 @@
         const now = Date.now();
         const d24 = db.FluidLogs.filter(x => now - x.ts <= 86400000).reduce((s, x) => s + Number(x.ml || 0), 0);
         const d48 = db.FluidLogs.filter(x => now - x.ts <= 172800000).reduce((s, x) => s + Number(x.ml || 0), 0);
+        const tiles = db.Config.fluidTiles || DEFAULT_FLUID_TILES;
+
         el.innerHTML = `
           <div class="group"><div class="group-title">Vochtlimiet</div>
             <div class="meter"><div class="meter-top"><span>24 Uur</span><span>${d24} / 1000 ml</span></div><div class="meter-box sunken"><div class="meter-fill" style="width:${Math.min(100,d24/10)}%;background:${barColor(d24/1000)}"></div></div></div>
             <div class="meter"><div class="meter-top"><span>48 Uur</span><span>${d48} / 2000 ml</span></div><div class="meter-box sunken"><div class="meter-fill" style="width:${Math.min(100,d48/20)}%;background:${barColor(d48/2000)}"></div></div></div>
           </div>
-          <div class="group"><div class="group-title">Snel toevoegen</div><div class="tiles">
-            ${[["Slokje",50],["Klein kopje",100],["Koffie/Thee",150],["Glas water",200],["Grote mok",250],["Beker",300]].map(([l,ml]) =>
-              `<button class="tile raised" data-l="${l}" data-ml="${ml}">${l}<br>${ml} ml</button>`
-            ).join("")}
-          </div></div>
+
+          <div class="group">
+            <div class="group-title">
+              <span>Snel toevoegen</span>
+              <button class="btn raised btn-sm" id="toggleTileMgr">${showTileMgr ? "Sluit beheer" : "Beheren"}</button>
+            </div>
+            <div class="tiles">
+              ${tiles.map(t => `<button class="tile raised" data-l="${t.label}" data-ml="${t.ml}">${t.label}<br>${t.ml} ml</button>`).join("")}
+            </div>
+            ${showTileMgr ? `
+              <div class="sunken" style="margin-top:10px;padding:10px;background:#efefef">
+                <div style="font-weight:700;margin-bottom:6px">Nieuwe tegel toevoegen</div>
+                <div class="grid-3">
+                  <div><label>Naam</label><input class="sunken" id="tLabel" placeholder="bv. Klein flesje"></div>
+                  <div><label>Hoeveelheid (ml)</label><input class="sunken" id="tMl" type="number" min="1" placeholder="bv. 330"></div>
+                  <div style="display:flex;align-items:flex-end"><button class="btn raised" id="tAdd" style="width:100%">+ Toevoegen</button></div>
+                </div>
+                <div style="font-weight:700;margin:10px 0 6px">Huidige tegels</div>
+                <div style="border:1px solid #999">
+                  ${tiles.map((t, i) => `
+                    <div class="tile-row">
+                      <span><strong>${t.label}</strong> — ${t.ml} ml</span>
+                      <button class="btn raised btn-sm btn-danger" data-del-tile="${i}">Verwijderen</button>
+                    </div>
+                  `).join("")}
+                </div>
+                <div style="margin-top:8px">
+                  <button class="btn raised btn-sm" id="tReset">Standaardtegels herstellen</button>
+                </div>
+              </div>
+            ` : ""}
+          </div>
+
           <div class="group"><div class="group-title">Recente invoer (nieuwste bovenaan)</div>
             <table><thead><tr><th>Tijd</th><th>Item</th><th>ml</th></tr></thead><tbody>
               ${db.FluidLogs.map(x => `<tr><td>${new Date(x.ts).toLocaleString("nl-NL")}</td><td>${x.label}</td><td>${x.ml} ml</td></tr>`).join("") || `<tr><td colspan="3">Geen invoer</td></tr>`}
             </tbody></table>
           </div>
         `;
+
         el.querySelectorAll(".tile").forEach(b => b.onclick = () => {
           db.FluidLogs.unshift({ id: Date.now(), ts: Date.now(), label: b.dataset.l, ml: Number(b.dataset.ml) });
           push(); render();
         });
+
+        document.getElementById("toggleTileMgr").onclick = () => {
+          showTileMgr = !showTileMgr;
+          render();
+        };
+
+        if (showTileMgr) {
+          document.getElementById("tAdd").onclick = () => {
+            const label = document.getElementById("tLabel").value.trim();
+            const ml = parseInt(document.getElementById("tMl").value, 10);
+            if (!label || !ml || ml < 1) return;
+            db.Config.fluidTiles.push({ label, ml });
+            push(); render();
+          };
+          el.querySelectorAll("[data-del-tile]").forEach(btn => btn.onclick = () => {
+            const idx = Number(btn.dataset.delTile);
+            if (db.Config.fluidTiles.length <= 1) return;
+            db.Config.fluidTiles.splice(idx, 1);
+            push(); render();
+          });
+          document.getElementById("tReset").onclick = () => {
+            db.Config.fluidTiles = structuredClone(DEFAULT_FLUID_TILES);
+            push(); render();
+          };
+        }
       } else if (cur === "dialyse") {
         const dry = Number(db.Config.dryWeight || 109);
         el.innerHTML = `
