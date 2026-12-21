@@ -3,425 +3,438 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>L. Wagt Systems // SchilOS (GitHub + Sheets)</title>
+  <title>PC-DOS / L. WAGT SYS 1.0</title>
   <style>
     :root {
-      --bg: #050812;
-      --panel: rgba(13, 21, 40, 0.9);
-      --panel-2: rgba(20, 31, 58, 0.95);
-      --border: rgba(56, 189, 248, 0.28);
-      --accent: #38bdf8;
-      --accent-2: #a855f7;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-      --private: #facc15;
+      --bg: #070d08;
+      --crt: #0c170e;
+      --fg: #33ff66;
+      --fg-dim: #1b8f39;
+      --amber: #ffb000;
+      --red: #ff4d4d;
+      --yellow: #ffe600;
       --scale: 1;
-      --radius: 16px;
-      --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --mono: "Courier New", Courier, "Lucida Console", monospace;
     }
 
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; border-radius: 0 !important; }
     html, body {
-      margin: 0; height: 100%; overflow: hidden;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(56,189,248,0.16), transparent 42%),
-        radial-gradient(circle at 85% 80%, rgba(168,85,247,0.16), transparent 45%),
-        var(--bg);
-      color: var(--text);
-      font-family: var(--font);
-      font-size: calc(16px * var(--scale));
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--mono);
+      font-size: calc(15px * var(--scale));
     }
 
-    .topbar {
-      height: 54px; display: flex; align-items: center; justify-content: space-between;
-      padding: 0 16px; gap: 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+    /* Subtiele CRT scanlines */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 0, 0, 0.24) 3px,
+        rgba(0, 0, 0, 0.24) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 0.06em; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 12px var(--accent); }
-    .top-right { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 0.85em; }
-    .sync-pill { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.05); }
+
+    .bar {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      background: var(--fg);
+      color: #050a06;
+      font-weight: 700;
+      gap: 8px;
+    }
+    .bar-right { display: flex; align-items: center; gap: 8px; font-size: 0.9em; }
 
     .btn {
-      background: rgba(56,189,248,0.16); border: 1px solid var(--border); color: var(--text);
-      padding: 9px 14px; border-radius: 12px; font-weight: 700; cursor: pointer; font-size: 0.92em;
+      background: var(--crt);
+      color: var(--fg);
+      border: 2px solid var(--fg);
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-weight: 700;
+      cursor: pointer;
     }
-    .btn-ok { background: rgba(34,197,94,0.22); border-color: var(--ok); }
-    .btn-danger { background: rgba(239,68,68,0.22); border-color: var(--danger); }
+    .btn:active { background: var(--fg); color: #050a06; }
+    .btn-warn { border-color: var(--amber); color: var(--amber); }
+    .btn-err { border-color: var(--red); color: var(--red); }
 
-    .shell { display: grid; grid-template-columns: 235px 1fr; height: calc(100% - 54px); }
-    .sidebar {
-      background: rgba(8, 13, 27, 0.92); border-right: 1px solid var(--border);
-      padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto;
+    .shell {
+      display: grid;
+      grid-template-columns: 210px 1fr;
+      height: calc(100% - 36px);
     }
-    .nav-btn {
-      display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-      padding: 13px 14px; border-radius: 14px; border: 1px solid transparent;
-      background: rgba(255,255,255,0.03); color: var(--text); font-weight: 600; cursor: pointer;
-    }
-    .nav-btn.active { background: linear-gradient(90deg, rgba(56,189,248,0.22), rgba(168,85,247,0.14)); border-color: var(--border); }
 
-    .stage { padding: 20px; overflow-y: auto; }
-    .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
-    .tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 12px; }
-    .pos-tile {
-      padding: 18px 10px; border-radius: 14px; border: 1px solid var(--border);
-      background: rgba(56,189,248,0.12); color: var(--text); font-weight: 700; cursor: pointer; text-align: center;
+    .menu {
+      border-right: 2px solid var(--fg);
+      background: var(--crt);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-y: auto;
     }
-    label { display: block; font-size: 0.85em; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    .menu-hdr {
+      color: var(--amber);
+      border-bottom: 1px dashed var(--fg-dim);
+      padding-bottom: 4px;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+    .item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--fg);
+      border: 1px solid transparent;
+      padding: 9px 8px;
+      font-family: var(--mono);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .item.active {
+      background: var(--fg);
+      color: #050a06;
+    }
+
+    .main {
+      padding: 14px;
+      overflow-y: auto;
+    }
+
+    .win {
+      border: 2px solid var(--fg);
+      background: var(--crt);
+      margin-bottom: 14px;
+    }
+    .win-title {
+      background: rgba(51, 255, 102, 0.16);
+      border-bottom: 2px solid var(--fg);
+      padding: 6px 10px;
+      font-weight: 700;
+      color: var(--amber);
+    }
+    .win-body { padding: 12px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+    .tile {
+      border: 2px solid var(--fg);
+      background: #070d08;
+      color: var(--fg);
+      padding: 14px 8px;
+      font-family: var(--mono);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tile:hover { background: var(--fg); color: #050a06; }
+
+    label { display: block; font-size: 0.82em; color: var(--fg-dim); margin-bottom: 4px; }
     input, select, textarea {
-      width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3);
-      background: rgba(0,0,0,0.35); color: var(--text); font-size: 1em; font-family: inherit;
+      width: 100%;
+      background: #050a06;
+      color: var(--fg);
+      border: 1px solid var(--fg);
+      padding: 9px 10px;
+      font-family: var(--mono);
     }
-    textarea { min-height: 170px; font-family: var(--mono); }
+    textarea { min-height: 150px; }
 
-    .led-wrap { margin: 10px 0; }
-    .led-top { display: flex; justify-content: space-between; font-family: var(--mono); margin-bottom: 6px; font-weight: 700; }
-    .led-bar { height: 18px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
-    .led-fill { height: 100%; transition: width 0.3s ease; }
+    .meter { margin: 8px 0; }
+    .meter-top { display: flex; justify-content: space-between; font-weight: 700; }
+    .meter-box { height: 18px; border: 2px solid var(--fg); padding: 2px; }
+    .meter-fill { height: 100%; background: var(--fg); transition: width 0.25s; }
 
-    .badge { display: inline-block; padding: 5px 11px; border-radius: 999px; font-weight: 800; font-size: 0.85em; }
-    .b-ok { background: rgba(34,197,94,0.2); color: #86efac; border: 1px solid var(--ok); }
-    .b-warn { background: rgba(245,158,11,0.2); color: #fde68a; border: 1px solid var(--warn); }
-    .b-danger { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid var(--danger); }
-    .b-private { background: rgba(250,204,21,0.2); color: #fef08a; border: 1px solid var(--private); }
+    .tag { display: inline-block; padding: 2px 7px; border: 1px solid currentColor; font-weight: 700; }
+    .t-ok { color: var(--fg); }
+    .t-warn { color: var(--amber); }
+    .t-err { color: var(--red); }
+    .t-priv { color: var(--yellow); }
 
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid rgba(148,163,184,0.16); }
-    .cam-box { aspect-ratio: 16/9; background: #02040a; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted); }
-    .cam-box img { width: 100%; height: 100%; object-fit: cover; }
+    th, td { border-bottom: 1px dashed var(--fg-dim); padding: 7px 6px; text-align: left; }
+    th { color: var(--amber); }
+
+    .cam { aspect-ratio: 16/9; border: 1px solid var(--fg); background: #030604; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .cam img { width: 100%; height: 100%; object-fit: cover; }
 
     @media (max-width: 780px) {
       .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-      .sidebar { flex-direction: row; border-right: none; border-bottom: 1px solid var(--border); }
-      .nav-btn { width: auto; white-space: nowrap; }
+      .menu { flex-direction: row; border-right: none; border-bottom: 2px solid var(--fg); }
+      .item { width: auto; white-space: nowrap; }
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="dot"></span><span>L. WAGT // SCHILOS</span></div>
-    <div class="top-right">
-      <span class="sync-pill" id="syncStatus">Lokaal</span>
-      <button class="btn" id="btnPull">↓ Ophalen</button>
-      <button class="btn btn-ok" id="btnPush">↑ Sync Sheets</button>
-      <span id="clock">--:--:--</span>
+  <header class="bar">
+    <div>A:\&gt; L.WAGT-DOS 1.0 [CRT]</div>
+    <div class="bar-right">
+      <span id="sync">LOKAAL</span>
+      <button class="btn" id="pull">GET</button>
+      <button class="btn" id="push">PUT</button>
+      <span id="clk">00:00:00</span>
     </div>
   </header>
 
   <div class="shell">
-    <nav class="sidebar" id="sidebar"></nav>
-    <main class="stage" id="stage"></main>
+    <nav class="menu" id="menu"></nav>
+    <main class="main" id="main"></main>
   </div>
 
   <script>
-    const CACHE_KEY = "lwagt_schilos_gh_v1";
+    const CACHE_KEY = "lwagt_dos_v1";
     const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbw3vVNA8gDxetPfsoNjoWLYsi4TvL7JMXPibBtjbQnrT2abDMUwnW_lhqiVq63_wPzmaQ/exec";
 
-    const defaultBundle = {
+    const def = {
       Config: { scale: 1, dryWeight: 109, gasUrl: DEFAULT_GAS_URL },
       FluidLogs: [],
       Rides: [],
       Archive: [],
       Locator: [],
       Cameras: [
-        { name: "Camera 1 (Galaxy A71)", url: "" },
-        { name: "Camera 2", url: "" },
-        { name: "Camera 3", url: "" }
+        { name: "CAM-01 (A71)", url: "" },
+        { name: "CAM-02", url: "" },
+        { name: "CAM-03", url: "" }
       ],
       Notes: { text: "" },
       Agenda: [],
       Dialysis: []
     };
 
-    let bundle = JSON.parse(localStorage.getItem(CACHE_KEY) || "null") || structuredClone(defaultBundle);
-    bundle.Config = { ...defaultBundle.Config, ...(bundle.Config || {}) };
-    if (!bundle.Config.gasUrl) bundle.Config.gasUrl = DEFAULT_GAS_URL;
-    bundle.Notes = { ...defaultBundle.Notes, ...(bundle.Notes || {}) };
-    if (!Array.isArray(bundle.Cameras) || !bundle.Cameras.length) bundle.Cameras = structuredClone(defaultBundle.Cameras);
+    let db = JSON.parse(localStorage.getItem(CACHE_KEY) || "null") || structuredClone(def);
+    db.Config = { ...def.Config, ...(db.Config || {}) };
+    if (!db.Config.gasUrl) db.Config.gasUrl = DEFAULT_GAS_URL;
+    db.Notes = { ...def.Notes, ...(db.Notes || {}) };
+    if (!Array.isArray(db.Cameras) || !db.Cameras.length) db.Cameras = structuredClone(def.Cameras);
 
-    const APPS = [
-      { id: "vocht", icon: "💧", name: "Vochtbeperking" },
-      { id: "dialyse", icon: "🩺", name: "Dialyse" },
-      { id: "ritten", icon: "🚗", name: "Rittenlog" },
-      { id: "archief", icon: "🗄️", name: "Archief" },
-      { id: "locator", icon: "📍", name: "Locator" },
-      { id: "cameras", icon: "📷", name: "Camera Grid" },
-      { id: "notities", icon: "📝", name: "Notities" },
-      { id: "agenda", icon: "📅", name: "Agenda" },
-      { id: "config", icon: "⚙️", name: "Systeemconfig" }
+    const PROGS = [
+      { id: "vocht", label: "01 VOCHT.EXE" },
+      { id: "dialyse", label: "02 DIALYSE.EXE" },
+      { id: "ritten", label: "03 RITTEN.EXE" },
+      { id: "archief", label: "04 ARCHIEF.EXE" },
+      { id: "locator", label: "05 LOCATOR.EXE" },
+      { id: "cameras", label: "06 CAMGRID.EXE" },
+      { id: "notities", label: "07 MEMO.COM" },
+      { id: "agenda", label: "08 AGENDA.EXE" },
+      { id: "config", label: "09 CONFIG.SYS" }
     ];
-    let activeApp = "vocht";
+    let cur = "vocht";
 
-    function setSyncStatus(txt) { document.getElementById("syncStatus").textContent = txt; }
-    function applyScale() { document.documentElement.style.setProperty("--scale", bundle.Config.scale || 1); }
+    const setSync = (t) => { document.getElementById("sync").textContent = t; };
+    const applyScale = () => { document.documentElement.style.setProperty("--scale", db.Config.scale || 1); };
     applyScale();
 
-    function saveLocal() {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(bundle));
-    }
+    const saveLocal = () => localStorage.setItem(CACHE_KEY, JSON.stringify(db));
 
-    async function pullFromSheets() {
-      const url = (bundle.Config.gasUrl || DEFAULT_GAS_URL).trim();
-      if (!url) { setSyncStatus("Geen URL"); return; }
-      setSyncStatus("Ophalen...");
+    async function pull() {
+      const url = (db.Config.gasUrl || DEFAULT_GAS_URL).trim();
+      setSync("GET...");
       try {
-        const res = await fetch(url, { method: "GET" });
-        const json = await res.json();
-        if (!json.ok) throw new Error(json.error || "Sync fout");
-        const keepUrl = bundle.Config.gasUrl || DEFAULT_GAS_URL;
-        bundle = { ...structuredClone(defaultBundle), ...json.data };
-        bundle.Config = { ...defaultBundle.Config, ...(bundle.Config || {}), gasUrl: keepUrl };
-        bundle.Notes = { ...defaultBundle.Notes, ...(bundle.Notes || {}) };
-        saveLocal();
-        applyScale();
-        renderStage();
-        setSyncStatus("Gesynct ↓");
-      } catch (err) {
-        setSyncStatus("Fout (lokaal)");
-      }
+        const res = await fetch(url);
+        const j = await res.json();
+        if (!j.ok) throw new Error();
+        const keep = db.Config.gasUrl || DEFAULT_GAS_URL;
+        db = { ...structuredClone(def), ...j.data };
+        db.Config = { ...def.Config, ...(db.Config || {}), gasUrl: keep };
+        db.Notes = { ...def.Notes, ...(db.Notes || {}) };
+        saveLocal(); applyScale(); render();
+        setSync("SYNC OK");
+      } catch { setSync("ERR/LOCAL"); }
     }
 
-    async function pushToSheets() {
+    async function push() {
       saveLocal();
-      const url = (bundle.Config.gasUrl || DEFAULT_GAS_URL).trim();
-      if (!url) { setSyncStatus("Lokaal (geen URL)"); return; }
-      setSyncStatus("Syncen...");
+      const url = (db.Config.gasUrl || DEFAULT_GAS_URL).trim();
+      setSync("PUT...");
       try {
-        await fetch(url, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ data: bundle })
-        });
-        setSyncStatus("Verzonden ↑");
-      } catch (err) {
-        setSyncStatus("Fout (lokaal)");
-      }
+        await fetch(url, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ data: db }) });
+        setSync("PUT OK");
+      } catch { setSync("ERR/LOCAL"); }
     }
 
-    document.getElementById("btnPull").onclick = pullFromSheets;
-    document.getElementById("btnPush").onclick = pushToSheets;
+    document.getElementById("pull").onclick = pull;
+    document.getElementById("push").onclick = push;
+    setInterval(() => { document.getElementById("clk").textContent = new Date().toLocaleTimeString("nl-NL"); }, 1000);
 
-    setInterval(() => {
-      document.getElementById("clock").textContent = new Date().toLocaleTimeString("nl-NL");
-    }, 1000);
+    const today = () => new Date().toISOString().slice(0, 10);
+    const barColor = (ratio) => ratio >= 1 ? "var(--red)" : ratio >= 0.75 ? "var(--amber)" : "var(--fg)";
 
-    function todayISO() { return new Date().toISOString().slice(0, 10); }
-    function ledColor(ratio) { return ratio >= 1 ? "var(--danger)" : ratio >= 0.75 ? "var(--warn)" : "var(--ok)"; }
-
-    function renderSidebar() {
-      const sb = document.getElementById("sidebar");
-      sb.innerHTML = APPS.map(a => `
-        <button class="nav-btn ${activeApp === a.id ? "active" : ""}" data-app="${a.id}">
-          <span>${a.icon}</span><span>${a.name}</span>
-        </button>
-      `).join("");
-      sb.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => { activeApp = b.dataset.app; renderSidebar(); renderStage(); });
+    function renderMenu() {
+      const m = document.getElementById("menu");
+      m.innerHTML = `<div class="menu-hdr">PROGRAMMA'S</div>` + PROGS.map(p =>
+        `<button class="item ${cur === p.id ? "active" : ""}" data-id="${p.id}">${p.label}</button>`
+      ).join("");
+      m.querySelectorAll(".item").forEach(b => b.onclick = () => { cur = b.dataset.id; renderMenu(); render(); });
     }
 
-    function renderStage() {
-      const st = document.getElementById("stage");
-      if (activeApp === "vocht") {
+    function render() {
+      const el = document.getElementById("main");
+      if (cur === "vocht") {
         const now = Date.now();
-        const dayTotal = bundle.FluidLogs.filter(x => now - x.ts <= 86400000).reduce((s, x) => s + Number(x.ml || 0), 0);
-        const twoDayTotal = bundle.FluidLogs.filter(x => now - x.ts <= 172800000).reduce((s, x) => s + Number(x.ml || 0), 0);
-        st.innerHTML = `
-          <h2>💧 Vochtbeperking</h2>
-          <div class="card">
-            <div class="led-wrap"><div class="led-top"><span>24 UUR</span><span>${dayTotal} / 1000 ml</span></div><div class="led-bar"><div class="led-fill" style="width:${Math.min(100, dayTotal/10)}%;background:${ledColor(dayTotal/1000)}"></div></div></div>
-            <div class="led-wrap"><div class="led-top"><span>48 UUR</span><span>${twoDayTotal} / 2000 ml</span></div><div class="led-bar"><div class="led-fill" style="width:${Math.min(100, twoDayTotal/20)}%;background:${ledColor(twoDayTotal/2000)}"></div></div></div>
-          </div>
-          <div class="card">
-            <div class="tile-grid">
-              ${[["Slokje",50],["Klein kopje",100],["Koffie/Thee",150],["Glas water",200],["Grote mok",250],["Beker",300]].map(([l,ml]) =>
-                `<button class="pos-tile" data-l="${l}" data-ml="${ml}">${l}<br>${ml} ml</button>`
-              ).join("")}
-            </div>
-          </div>
-          <div class="card">
-            <table><thead><tr><th>Tijd</th><th>Item</th><th>ml</th></tr></thead><tbody>
-              ${bundle.FluidLogs.map(x => `<tr><td>${new Date(x.ts).toLocaleString("nl-NL")}</td><td>${x.label}</td><td>${x.ml} ml</td></tr>`).join("") || `<tr><td colspan="3">Geen invoer</td></tr>`}
-            </tbody></table>
-          </div>
+        const d24 = db.FluidLogs.filter(x => now - x.ts <= 86400000).reduce((s, x) => s + Number(x.ml || 0), 0);
+        const d48 = db.FluidLogs.filter(x => now - x.ts <= 172800000).reduce((s, x) => s + Number(x.ml || 0), 0);
+        el.innerHTML = `
+          <div class="win"><div class="win-title">VOCHT.EXE — LIMIETMONITOR</div><div class="win-body">
+            <div class="meter"><div class="meter-top"><span>24U</span><span>${d24}/1000 ML</span></div><div class="meter-box"><div class="meter-fill" style="width:${Math.min(100,d24/10)}%;background:${barColor(d24/1000)}"></div></div></div>
+            <div class="meter"><div class="meter-top"><span>48U</span><span>${d48}/2000 ML</span></div><div class="meter-box"><div class="meter-fill" style="width:${Math.min(100,d48/20)}%;background:${barColor(d48/2000)}"></div></div></div>
+          </div></div>
+          <div class="win"><div class="win-title">SNELTOETSEN</div><div class="win-body"><div class="tiles">
+            ${[["SLOK",50],["KOPJE",100],["KOFFIE",150],["WATER",200],["MOK",250],["BEKER",300]].map(([l,ml]) =>
+              `<button class="tile" data-l="${l}" data-ml="${ml}">${l}<br>${ml}ML</button>`
+            ).join("")}
+          </div></div></div>
+          <div class="win"><div class="win-title">LOG (NIEUWST BOVEN)</div><div class="win-body"><table><thead><tr><th>TIJD</th><th>ITEM</th><th>ML</th></tr></thead><tbody>
+            ${db.FluidLogs.map(x => `<tr><td>${new Date(x.ts).toLocaleString("nl-NL")}</td><td>${x.label}</td><td>${x.ml}</td></tr>`).join("") || `<tr><td colspan="3">LEEG</td></tr>`}
+          </tbody></table></div></div>
         `;
-        st.querySelectorAll(".pos-tile").forEach(b => b.onclick = () => {
-          bundle.FluidLogs.unshift({ id: Date.now(), ts: Date.now(), label: b.dataset.l, ml: Number(b.dataset.ml) });
-          pushToSheets(); renderStage();
+        el.querySelectorAll(".tile").forEach(b => b.onclick = () => {
+          db.FluidLogs.unshift({ id: Date.now(), ts: Date.now(), label: b.dataset.l, ml: Number(b.dataset.ml) });
+          push(); render();
         });
-      } else if (activeApp === "dialyse") {
-        const dry = Number(bundle.Config.dryWeight || 109);
-        st.innerHTML = `
-          <h2>🩺 Dialyse</h2>
-          <div class="card">
+      } else if (cur === "dialyse") {
+        const dry = Number(db.Config.dryWeight || 109);
+        el.innerHTML = `
+          <div class="win"><div class="win-title">DIALYSE.EXE — DROOGGEWICHT ${dry} KG</div><div class="win-body">
             <div class="grid-3">
-              <div><label>Startdatum</label><input id="dS" type="date" value="${todayISO()}"></div>
-              <div><label>Einddatum</label><input id="dE" type="date" value="${todayISO()}"></div>
-              <div><label>Voorgewicht (droog ${dry} kg)</label><input id="dP" type="number" step="0.1"></div>
-              <div><label>Bloeddruk boven</label><input id="dSys" type="number"></div>
-              <div><label>Bloeddruk onder</label><input id="dDia" type="number"></div>
-              <div><label>Hartslag</label><input id="dHr" type="number"></div>
+              <div><label>START</label><input id="dS" type="date" value="${today()}"></div>
+              <div><label>EINDE</label><input id="dE" type="date" value="${today()}"></div>
+              <div><label>VOORGEWICHT</label><input id="dP" type="number" step="0.1"></div>
+              <div><label>BD BOVEN</label><input id="dSys" type="number"></div>
+              <div><label>BD ONDER</label><input id="dDia" type="number"></div>
+              <div><label>HARTSLAG</label><input id="dHr" type="number"></div>
             </div>
-            <div style="margin-top:12px"><button class="btn btn-ok" id="dSave">Opslaan & Sync</button></div>
-          </div>
-          <div class="card">
-            <table><thead><tr><th>Datums</th><th>Voor</th><th>UF</th><th>BD/HR</th></tr></thead><tbody>
-              ${bundle.Dialysis.map(d => {
-                const cls = d.uf >= 4.5 ? "b-danger" : d.uf >= 4.0 ? "b-warn" : "b-ok";
-                return `<tr><td>${d.dateStart} → ${d.dateEnd}</td><td>${d.preWeight} kg</td><td><span class="badge ${cls}">${Number(d.uf).toFixed(1)} L</span></td><td>${d.sys||"-"}/${d.dia||"-"} · ${d.hr||"-"}</td></tr>`;
-              }).join("") || `<tr><td colspan="4">Geen metingen</td></tr>`}
-            </tbody></table>
-          </div>
+            <div style="margin-top:10px"><button class="btn" id="dSave">OPSLAAN</button></div>
+          </div></div>
+          <div class="win"><div class="win-title">HISTORIE</div><div class="win-body"><table><thead><tr><th>NACHT</th><th>VOOR</th><th>UF</th><th>BD/HR</th></tr></thead><tbody>
+            ${db.Dialysis.map(d => {
+              const cls = d.uf >= 4.5 ? "t-err" : d.uf >= 4.0 ? "t-warn" : "t-ok";
+              return `<tr><td>${d.dateStart}&gt;${d.dateEnd}</td><td>${d.preWeight}</td><td><span class="tag ${cls}">${Number(d.uf).toFixed(1)}L</span></td><td>${d.sys||"-"}/${d.dia||"-"} ${d.hr||"-"}</td></tr>`;
+            }).join("") || `<tr><td colspan="4">LEEG</td></tr>`}
+          </tbody></table></div></div>
         `;
         document.getElementById("dSave").onclick = () => {
-          const pre = parseFloat(document.getElementById("dP").value);
-          if (isNaN(pre)) return;
-          const uf = Number((pre - dry + 0.3).toFixed(2));
-          bundle.Dialysis.unshift({
-            id: Date.now(), dateStart: document.getElementById("dS").value, dateEnd: document.getElementById("dE").value,
-            preWeight: pre, uf, sys: document.getElementById("dSys").value, dia: document.getElementById("dDia").value, hr: document.getElementById("dHr").value
-          });
-          pushToSheets(); renderStage();
+          const pre = parseFloat(document.getElementById("dP").value); if (isNaN(pre)) return;
+          db.Dialysis.unshift({ id: Date.now(), dateStart: dS.value, dateEnd: dE.value, preWeight: pre, uf: Number((pre - dry + 0.3).toFixed(2)), sys: dSys.value, dia: dDia.value, hr: dHr.value });
+          push(); render();
         };
-      } else if (activeApp === "ritten") {
-        st.innerHTML = `
-          <h2>🚗 Rittenlog</h2>
-          <div class="card">
+      } else if (cur === "ritten") {
+        el.innerHTML = `
+          <div class="win"><div class="win-title">RITTEN.EXE</div><div class="win-body">
             <div class="grid-3">
-              <div><label>Datum</label><input id="rD" type="date" value="${todayISO()}"></div>
-              <div><label>Categorie</label><select id="rC"><option>Prive</option><option>Comtax</option><option>Bluecab</option></select></div>
-              <div><label>Bestuurder</label><input id="rDr" placeholder="Luuk / Jenny / Taxi"></div>
-              <div><label>Van</label><input id="rF"></div>
-              <div><label>Naar</label><input id="rT"></div>
+              <div><label>DATUM</label><input id="rD" type="date" value="${today()}"></div>
+              <div><label>CAT</label><select id="rC"><option>Prive</option><option>Comtax</option><option>Bluecab</option></select></div>
+              <div><label>NAAM</label><input id="rDr" placeholder="Luuk/Jenny"></div>
+              <div><label>VAN</label><input id="rF"></div>
+              <div><label>NAAR</label><input id="rT"></div>
             </div>
-            <div style="margin-top:12px"><button class="btn btn-ok" id="rSave">Opslaan & Sync</button></div>
-          </div>
-          <div class="card">
-            <table><thead><tr><th>Datum</th><th>Type</th><th>Bestuurder</th><th>Route</th></tr></thead><tbody>
-              ${bundle.Rides.map(r => {
-                const priv = r.category === "Prive" || /luuk|jenny/i.test(r.driver || "");
-                return `<tr><td>${r.date}</td><td><span class="badge ${priv ? "b-private" : "b-ok"}">${r.category}</span></td><td>${r.driver||"-"}</td><td>${r.from||"?"} → ${r.to||"?"}</td></tr>`;
-              }).join("") || `<tr><td colspan="4">Geen ritten</td></tr>`}
-            </tbody></table>
-          </div>
+            <div style="margin-top:10px"><button class="btn" id="rSave">OPSLAAN</button></div>
+          </div></div>
+          <div class="win"><div class="win-title">RITLOG</div><div class="win-body"><table><thead><tr><th>DATUM</th><th>CAT</th><th>NAAM</th><th>ROUTE</th></tr></thead><tbody>
+            ${db.Rides.map(r => {
+              const priv = r.category === "Prive" || /luuk|jenny/i.test(r.driver || "");
+              return `<tr><td>${r.date}</td><td><span class="tag ${priv ? "t-priv" : "t-ok"}">${r.category}</span></td><td>${r.driver||"-"}</td><td>${r.from||"?"}&gt;${r.to||"?"}</td></tr>`;
+            }).join("") || `<tr><td colspan="4">LEEG</td></tr>`}
+          </tbody></table></div></div>
         `;
         document.getElementById("rSave").onclick = () => {
-          bundle.Rides.unshift({
-            id: Date.now(), date: document.getElementById("rD").value, category: document.getElementById("rC").value,
-            driver: document.getElementById("rDr").value.trim(), from: document.getElementById("rF").value.trim(), to: document.getElementById("rT").value.trim()
-          });
-          pushToSheets(); renderStage();
+          db.Rides.unshift({ id: Date.now(), date: rD.value, category: rC.value, driver: rDr.value.trim(), from: rF.value.trim(), to: rT.value.trim() });
+          push(); render();
         };
-      } else if (activeApp === "archief") {
-        st.innerHTML = `
-          <h2>🗄️ Archief</h2>
-          <div class="card">
-            <div class="grid-2">
-              <div><label>Titel</label><input id="aT"></div>
-              <div><label>Categorie</label><input id="aC"></div>
-            </div>
-            <div style="margin-top:10px"><label>Tekst / Link</label><textarea id="aX"></textarea></div>
-            <div style="margin-top:10px"><button class="btn btn-ok" id="aSave">Opslaan & Sync</button></div>
-          </div>
-          <div class="card">${bundle.Archive.map(a => `<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><strong>${a.title}</strong> (${a.category||"Algemeen"})<div>${a.text}</div></div>`).join("") || "Leeg"}</div>
+      } else if (cur === "archief") {
+        el.innerHTML = `
+          <div class="win"><div class="win-title">ARCHIEF.EXE</div><div class="win-body">
+            <div class="grid-2"><div><label>TITEL</label><input id="aT"></div><div><label>CAT</label><input id="aC"></div></div>
+            <div style="margin-top:8px"><label>DATA</label><textarea id="aX"></textarea></div>
+            <div style="margin-top:8px"><button class="btn" id="aSave">OPSLAAN</button></div>
+          </div></div>
+          <div class="win"><div class="win-title">INDEX</div><div class="win-body">${db.Archive.map(a => `<div><strong>[${a.category||"GEN"}] ${a.title}</strong><div>${a.text}</div><hr></div>`).join("") || "LEEG"}</div></div>
         `;
         document.getElementById("aSave").onclick = () => {
-          const title = document.getElementById("aT").value.trim(); if (!title) return;
-          bundle.Archive.unshift({ id: Date.now(), date: todayISO(), title, category: document.getElementById("aC").value.trim(), text: document.getElementById("aX").value.trim() });
-          pushToSheets(); renderStage();
+          if (!aT.value.trim()) return;
+          db.Archive.unshift({ id: Date.now(), date: today(), title: aT.value.trim(), category: aC.value.trim(), text: aX.value.trim() });
+          push(); render();
         };
-      } else if (activeApp === "locator") {
-        st.innerHTML = `
-          <h2>📍 Locator (Handmatig)</h2>
-          <div class="card">
-            <div class="grid-2">
-              <div><label>Plek</label><input id="lL"></div>
-              <div><label>Notitie</label><input id="lN"></div>
-            </div>
-            <div style="margin-top:10px"><button class="btn btn-ok" id="lSave">Opslaan & Sync</button></div>
-          </div>
-          <div class="card">${bundle.Locator.map(n => `<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><strong>${n.label}</strong> — ${new Date(n.ts).toLocaleString("nl-NL")}<div>${n.note||""}</div></div>`).join("") || "Geen logs"}</div>
+      } else if (cur === "locator") {
+        el.innerHTML = `
+          <div class="win"><div class="win-title">LOCATOR.EXE (HANDMATIG)</div><div class="win-body">
+            <div class="grid-2"><div><label>PLEK</label><input id="lL"></div><div><label>NOTITIE</label><input id="lN"></div></div>
+            <div style="margin-top:8px"><button class="btn" id="lSave">LOGGEN</button></div>
+          </div></div>
+          <div class="win"><div class="win-title">LOGS</div><div class="win-body">${db.Locator.map(n => `<div>${new Date(n.ts).toLocaleString("nl-NL")} — <strong>${n.label}</strong> ${n.note||""}</div>`).join("") || "LEEG"}</div></div>
         `;
         document.getElementById("lSave").onclick = () => {
-          const label = document.getElementById("lL").value.trim(); if (!label) return;
-          bundle.Locator.unshift({ id: Date.now(), ts: Date.now(), label, note: document.getElementById("lN").value.trim() });
-          pushToSheets(); renderStage();
+          if (!lL.value.trim()) return;
+          db.Locator.unshift({ id: Date.now(), ts: Date.now(), label: lL.value.trim(), note: lN.value.trim() });
+          push(); render();
         };
-      } else if (activeApp === "cameras") {
-        st.innerHTML = `
-          <h2>📷 Camera Grid</h2>
-          <div class="grid-3">${bundle.Cameras.map((c,i) => `
-            <div class="card">
-              <strong>${c.name}</strong>
-              <div class="cam-box" style="margin:8px 0">${c.url ? `<img src="${c.url}">` : "Geen stream"}</div>
-              <input data-c="${i}" value="${c.url}" placeholder="http://...">
-            </div>`).join("")}</div>
-          <button class="btn btn-ok" id="cSave">Opslaan & Sync</button>
+      } else if (cur === "cameras") {
+        el.innerHTML = `
+          <div class="win"><div class="win-title">CAMGRID.EXE</div><div class="win-body">
+            <div class="grid-3">${db.Cameras.map((c,i) => `<div class="win"><div class="win-title">${c.name}</div><div class="win-body"><div class="cam">${c.url ? `<img src="${c.url}">` : "NO SIGNAL"}</div><input data-c="${i}" value="${c.url}" placeholder="http://..." style="margin-top:6px"></div></div>`).join("")}</div>
+            <button class="btn" id="cSave">OPSLAAN</button>
+          </div></div>
         `;
         document.getElementById("cSave").onclick = () => {
-          st.querySelectorAll("[data-c]").forEach(inp => bundle.Cameras[Number(inp.dataset.c)].url = inp.value.trim());
-          pushToSheets(); renderStage();
+          el.querySelectorAll("[data-c]").forEach(i => db.Cameras[Number(i.dataset.c)].url = i.value.trim());
+          push(); render();
         };
-      } else if (activeApp === "notities") {
-        st.innerHTML = `<h2>📝 Notities</h2><div class="card"><textarea id="nT">${bundle.Notes.text || ""}</textarea><div style="margin-top:10px"><button class="btn btn-ok" id="nSave">Opslaan & Sync</button></div></div>`;
-        document.getElementById("nSave").onclick = () => { bundle.Notes.text = document.getElementById("nT").value; pushToSheets(); };
-      } else if (activeApp === "agenda") {
-        st.innerHTML = `
-          <h2>📅 Agenda</h2>
-          <div class="card">
-            <div class="grid-3">
-              <div><label>Start</label><input id="agS" type="date" value="${todayISO()}"></div>
-              <div><label>Einde</label><input id="agE" type="date" value="${todayISO()}"></div>
-              <div><label>Afspraak</label><input id="agT"></div>
-            </div>
-            <div style="margin-top:10px"><button class="btn btn-ok" id="agSave">Opslaan & Sync</button></div>
-          </div>
-          <div class="card">${bundle.Agenda.map(a => `<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><strong>${a.title}</strong> (${a.dateStart} → ${a.dateEnd})</div>`).join("") || "Geen afspraken"}</div>
+      } else if (cur === "notities") {
+        el.innerHTML = `<div class="win"><div class="win-title">MEMO.COM</div><div class="win-body"><textarea id="nT">${db.Notes.text||""}</textarea><div style="margin-top:8px"><button class="btn" id="nSave">OPSLAAN</button></div></div></div>`;
+        document.getElementById("nSave").onclick = () => { db.Notes.text = nT.value; push(); };
+      } else if (cur === "agenda") {
+        el.innerHTML = `
+          <div class="win"><div class="win-title">AGENDA.EXE</div><div class="win-body">
+            <div class="grid-3"><div><label>START</label><input id="agS" type="date" value="${today()}"></div><div><label>EINDE</label><input id="agE" type="date" value="${today()}"></div><div><label>ITEM</label><input id="agT"></div></div>
+            <div style="margin-top:8px"><button class="btn" id="agSave">OPSLAAN</button></div>
+          </div></div>
+          <div class="win"><div class="win-title">PLANNING</div><div class="win-body">${db.Agenda.map(a => `<div>${a.dateStart}&gt;${a.dateEnd} — <strong>${a.title}</strong></div>`).join("") || "LEEG"}</div></div>
         `;
         document.getElementById("agSave").onclick = () => {
-          const title = document.getElementById("agT").value.trim(); if (!title) return;
-          bundle.Agenda.unshift({ id: Date.now(), dateStart: document.getElementById("agS").value, dateEnd: document.getElementById("agE").value, title });
-          pushToSheets(); renderStage();
+          if (!agT.value.trim()) return;
+          db.Agenda.unshift({ id: Date.now(), dateStart: agS.value, dateEnd: agE.value, title: agT.value.trim() });
+          push(); render();
         };
-      } else if (activeApp === "config") {
-        st.innerHTML = `
-          <h2>⚙️ Systeemconfig</h2>
-          <div class="card">
-            <label>Google Apps Script Web-App URL</label>
-            <input id="cfgUrl" value="${bundle.Config.gasUrl || DEFAULT_GAS_URL}" placeholder="https://script.google.com/macros/s/.../exec">
-            <div class="grid-2" style="margin-top:12px">
-              <div><label>Schaal (${bundle.Config.scale}x)</label><input id="cfgScale" type="range" min="1" max="1.6" step="0.1" value="${bundle.Config.scale}"></div>
-              <div><label>Drooggewicht (kg)</label><input id="cfgDry" type="number" step="0.1" value="${bundle.Config.dryWeight}"></div>
+      } else if (cur === "config") {
+        el.innerHTML = `
+          <div class="win"><div class="win-title">CONFIG.SYS</div><div class="win-body">
+            <label>GAS WEB-APP URL</label><input id="cUrl" value="${db.Config.gasUrl||DEFAULT_GAS_URL}">
+            <div class="grid-2" style="margin-top:8px">
+              <div><label>SCHAAL (${db.Config.scale}X)</label><input id="cSc" type="range" min="1" max="1.6" step="0.1" value="${db.Config.scale}"></div>
+              <div><label>DROOGGEWICHT</label><input id="cDr" type="number" step="0.1" value="${db.Config.dryWeight}"></div>
             </div>
-            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-              <button class="btn btn-ok" id="cfgSave">Opslaan & Sync</button>
-              <button class="btn" id="cfgPull">Nu ophalen uit Sheet</button>
-              <button class="btn btn-danger" id="cfgReset">Lokale cache wissen</button>
+            <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="cSave">OPSLAAN</button>
+              <button class="btn btn-warn" id="cPull">GET</button>
+              <button class="btn btn-err" id="cClr">WIS CACHE</button>
             </div>
-          </div>
+          </div></div>
         `;
-        document.getElementById("cfgSave").onclick = () => {
-          bundle.Config.gasUrl = document.getElementById("cfgUrl").value.trim() || DEFAULT_GAS_URL;
-          bundle.Config.scale = parseFloat(document.getElementById("cfgScale").value);
-          bundle.Config.dryWeight = parseFloat(document.getElementById("cfgDry").value) || 109;
-          applyScale(); pushToSheets(); renderStage();
+        document.getElementById("cSave").onclick = () => {
+          db.Config.gasUrl = cUrl.value.trim() || DEFAULT_GAS_URL;
+          db.Config.scale = parseFloat(cSc.value);
+          db.Config.dryWeight = parseFloat(cDr.value) || 109;
+          applyScale(); push(); render();
         };
-        document.getElementById("cfgPull").onclick = pullFromSheets;
-        document.getElementById("cfgReset").onclick = () => {
-          if (!confirm("Lokale cache wissen?")) return;
-          bundle = structuredClone(defaultBundle); saveLocal(); applyScale(); renderStage();
-        };
+        document.getElementById("cPull").onclick = pull;
+        document.getElementById("cClr").onclick = () => { if (confirm("Cache wissen?")) { db = structuredClone(def); saveLocal(); applyScale(); render(); } };
       }
     }
 
-    renderSidebar();
-    renderStage();
-    pullFromSheets();
+    renderMenu();
+    render();
+    pull();
   </script>
 </body>
 </html>
