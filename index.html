@@ -171,6 +171,7 @@
 
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 8px; }
     .tile {
       padding: 14px 8px;
@@ -189,7 +190,7 @@
       background: #dfdfdf;
     }
 
-    label { display: block; font-size: 0.85em; font-weight: 700; margin-bottom: 3px; }
+    label { display: block; font-size: 0.84em; font-weight: 700; margin-bottom: 3px; }
     input, select, textarea {
       width: 100%;
       padding: 7px 8px;
@@ -198,7 +199,23 @@
       color: var(--dark);
     }
     input[type="checkbox"] { width: auto; margin-right: 6px; }
-    textarea { min-height: 150px; font-family: var(--mono); }
+    textarea { min-height: 120px; font-family: var(--mono); }
+
+    .checks-row {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      margin-top: 10px;
+      background: #dfdfdf;
+      border: 1px solid var(--mid);
+    }
+    .chk-lbl {
+      display: flex;
+      align-items: center;
+      margin: 0;
+      cursor: pointer;
+    }
 
     .meter { margin: 8px 0; }
     .meter-top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 3px; font-family: var(--mono); }
@@ -211,8 +228,9 @@
     .b-err { background: #fed7d7; color: #9b2c2c; }
     .b-priv { background: var(--priv); color: #000000; }
 
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { border: 1px solid var(--mid); padding: 6px 8px; text-align: left; }
+    th, td { border: 1px solid var(--mid); padding: 6px 8px; text-align: left; white-space: nowrap; }
     th { background: #dfdfdf; font-weight: 700; }
 
     .cam {
@@ -258,7 +276,7 @@
         height: auto !important;
         background: #ffffff !important;
         color: #000000 !important;
-        font-size: 11pt !important;
+        font-size: 10pt !important;
       }
       .desktop, .taskbar { display: none !important; }
       .matrix-sheet {
@@ -294,7 +312,8 @@
         border-bottom: 1px dotted #000 !important;
         padding: 3px 6px !important;
         background: transparent !important;
-        font-size: 10pt;
+        font-size: 9pt;
+        white-space: normal !important;
       }
       .mx-ftr {
         margin-top: 16px;
@@ -397,6 +416,7 @@
     ];
     let cur = "vocht";
     let showTileMgr = false;
+    let editDialysisId = null;
 
     const setSync = (t) => { document.getElementById("sync").textContent = t; };
     const applyScale = () => { document.documentElement.style.setProperty("--scale", db.Config.scale || 1); };
@@ -440,13 +460,9 @@
 
       const root = document.documentElement;
       try {
-        if (root.requestFullscreen) {
-          await root.requestFullscreen();
-        } else if (root.webkitRequestFullscreen) {
-          await root.webkitRequestFullscreen();
-        } else {
-          document.body.classList.toggle("pseudo-fs");
-        }
+        if (root.requestFullscreen) await root.requestFullscreen();
+        else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
+        else document.body.classList.toggle("pseudo-fs");
       } catch {
         document.body.classList.toggle("pseudo-fs");
       }
@@ -499,8 +515,24 @@
     setInterval(() => { document.getElementById("clk").textContent = new Date().toLocaleTimeString("nl-NL"); }, 1000);
 
     const today = () => new Date().toISOString().slice(0, 10);
+    const nowLocalDT = () => {
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0, 16);
+    };
     const daysAgoISO = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
     const barColor = (ratio) => ratio >= 1 ? "var(--err)" : ratio >= 0.75 ? "var(--warn)" : "var(--ok)";
+    const fmtDT = (v) => v ? String(v).replace("T", " ") : "-";
+
+    function calcDuration(startStr, endStr) {
+      if (!startStr || !endStr) return "";
+      const diffMs = new Date(endStr) - new Date(startStr);
+      if (isNaN(diffMs) || diffMs <= 0) return "";
+      const mins = Math.round(diffMs / 60000);
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `${h}u ${String(m).padStart(2, "0")}m`;
+    }
 
     function inRange(dateStr, startStr, endStr) {
       if (!dateStr) return false;
@@ -510,7 +542,7 @@
 
     function buildAndPrintMatrixPdf({ start, end, sections }) {
       const fluid = (db.FluidLogs || []).filter(x => inRange(new Date(x.ts).toISOString().slice(0, 10), start, end));
-      const dialysis = (db.Dialysis || []).filter(x => inRange(x.dateStart || x.dateEnd, start, end));
+      const dialysis = (db.Dialysis || []).filter(x => inRange(x.startDT || x.appointmentDT || x.dateStart, start, end));
       const rides = (db.Rides || []).filter(x => inRange(x.date, start, end));
       const archive = (db.Archive || []).filter(x => inRange(x.date, start, end));
       const locator = (db.Locator || []).filter(x => inRange(new Date(x.ts).toISOString().slice(0, 10), start, end));
@@ -543,11 +575,22 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
       if (sections.dialysis) {
         html += `
           <div class="mx-sec">
-            <div class="mx-sec-title">[DIALYSE & UF] DROOGGEWICHT: ${db.Config.dryWeight || 109} KG</div>
+            <div class="mx-sec-title">[DIALYSE] (${dialysis.length} SESSIES)</div>
             <table class="mx-table">
-              <thead><tr><th>NACHT</th><th>VOOR</th><th>UF</th><th>BD/HR</th></tr></thead>
+              <thead><tr><th>STATUS</th><th>START&gt;STOP</th><th>DUUR</th><th>BED/MACH</th><th>PRE/POST/DROOG</th><th>UF ADV/ING/WERK</th><th>MEDS/SHUNT</th></tr></thead>
               <tbody>
-                ${dialysis.map(d => `<tr><td>${d.dateStart} &gt; ${d.dateEnd}</td><td>${d.preWeight} KG</td><td>${Number(d.uf).toFixed(1)} L</td><td>${d.sys||"-"}/${d.dia||"-"} ${d.hr||"-"}</td></tr>`).join("") || `<tr><td colspan="4">GEEN GEGEVENS</td></tr>`}
+                ${dialysis.map(d => {
+                  const meds = [d.fragmin2500?"F2500":"",d.fragmin5000?"F5000":"",d.epo?"EPO":"",d.venofer?"VEN":""].filter(Boolean).join("/");
+                  return `<tr>
+                    <td>${d.status||"-"}</td>
+                    <td>${fmtDT(d.startDT)} &gt; ${fmtDT(d.stopDT)}</td>
+                    <td>${d.duration||"-"}</td>
+                    <td>${d.side||"-"}/${d.bed||"-"}/${d.machine||"-"}</td>
+                    <td>${d.preWeight||"-"}/${d.postWeight||"-"}/${d.dryWeight||"-"}</td>
+                    <td>${d.ufAdvice||"-"}/${d.ufSet||"-"}/${d.ufActual||"-"}</td>
+                    <td>${meds||"-"} | ${d.shuntFlowResult||"-"}</td>
+                  </tr>`;
+                }).join("") || `<tr><td colspan="7">GEEN GEGEVENS</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -664,9 +707,9 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
           </div>
 
           <div class="group"><div class="group-title">Recente invoer (nieuwste bovenaan)</div>
-            <table><thead><tr><th>Tijd</th><th>Item</th><th>ml</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>Tijd</th><th>Item</th><th>ml</th></tr></thead><tbody>
               ${db.FluidLogs.map(x => `<tr><td>${new Date(x.ts).toLocaleString("nl-NL")}</td><td>${x.label}</td><td>${x.ml} ml</td></tr>`).join("") || `<tr><td colspan="3">Geen invoer</td></tr>`}
-            </tbody></table>
+            </tbody></table></div>
           </div>
         `;
 
@@ -674,9 +717,7 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
           db.FluidLogs.unshift({ id: Date.now(), ts: Date.now(), label: b.dataset.l, ml: Number(b.dataset.ml) });
           push(); render();
         });
-
         document.getElementById("toggleTileMgr").onclick = () => { showTileMgr = !showTileMgr; render(); };
-
         if (showTileMgr) {
           document.getElementById("tAdd").onclick = () => {
             const label = document.getElementById("tLabel").value.trim();
@@ -696,6 +737,197 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
             push(); render();
           };
         }
+      } else if (cur === "dialyse") {
+        const dryDefault = Number(db.Config.dryWeight || 109);
+        const rec = editDialysisId ? (db.Dialysis.find(x => String(x.id) === String(editDialysisId)) || {}) : {};
+        const v = (k, fb = "") => (rec[k] !== undefined ? rec[k] : fb);
+
+        el.innerHTML = `
+          <div class="group">
+            <div class="group-title">
+              <span>${editDialysisId ? "Dialysesessie bewerken" : "Nieuwe dialysesessie"}</span>
+              ${editDialysisId ? `<button class="btn raised btn-sm" id="dCancel">Annuleren</button>` : ""}
+            </div>
+            <div class="grid-4">
+              <div><label>Status</label><select class="sunken" id="dStatus">
+                ${["Gepland","Bezig","Afgerond","Geannuleerd"].map(s => `<option ${v("status")===s?"selected":""}>${s}</option>`).join("")}
+              </select></div>
+              <div><label>Afspraak datum/tijd</label><input class="sunken" id="dAppt" type="datetime-local" value="${v("appointmentDT", nowLocalDT())}"></div>
+              <div><label>Start datum/tijd</label><input class="sunken" id="dStart" type="datetime-local" value="${v("startDT", nowLocalDT())}"></div>
+              <div><label>Stop datum/tijd</label><input class="sunken" id="dStop" type="datetime-local" value="${v("stopDT")}"></div>
+
+              <div><label>Duur</label><input class="sunken" id="dDur" value="${v("duration")}" placeholder="bv. 8u 00m"></div>
+              <div><label>Verpleging</label><input class="sunken" id="dNurse" value="${v("nurse")}" placeholder="Naam vpk"></div>
+              <div><label>Kant</label><select class="sunken" id="dSide">
+                ${["","Links","Rechts"].map(s => `<option value="${s}" ${v("side")===s?"selected":""}>${s||"-"}</option>`).join("")}
+              </select></div>
+              <div><label>Bed</label><input class="sunken" id="dBed" value="${v("bed")}" placeholder="bv. 4"></div>
+
+              <div><label>Machine</label><input class="sunken" id="dMach" value="${v("machine")}" placeholder="bv. 5008S-02"></div>
+              <div><label>Pre gewicht (kg)</label><input class="sunken" id="dPre" type="number" step="0.1" value="${v("preWeight")}"></div>
+              <div><label>Post gewicht (kg)</label><input class="sunken" id="dPost" type="number" step="0.1" value="${v("postWeight")}"></div>
+              <div><label>Droog gewicht (kg)</label><input class="sunken" id="dDry" type="number" step="0.1" value="${v("dryWeight", dryDefault)}"></div>
+
+              <div><label>Uf advies (L)</label><input class="sunken" id="dUfAdv" type="number" step="0.01" value="${v("ufAdvice")}"></div>
+              <div><label>Uf ingesteld (L)</label><input class="sunken" id="dUfSet" type="number" step="0.01" value="${v("ufSet")}"></div>
+              <div><label>Uf werkelijk (L)</label><input class="sunken" id="dUfAct" type="number" step="0.01" value="${v("ufActual")}"></div>
+              <div><label>Geschat gewicht (kg)</label><input class="sunken" id="dEst" type="number" step="0.1" value="${v("estimatedWeight")}"></div>
+
+              <div><label>Shuntflow meting</label><input class="sunken" id="dShMeas" value="${v("shuntFlowMeasure")}" placeholder="bv. 2026-12-20"></div>
+              <div><label>Shuntflow resultaat</label><input class="sunken" id="dShRes" value="${v("shuntFlowResult")}" placeholder="bv. 950 ml/min"></div>
+            </div>
+
+            <div class="checks-row">
+              <label class="chk-lbl"><input type="checkbox" id="dF2500" ${v("fragmin2500")?"checked":""}>Fragmin 2500</label>
+              <label class="chk-lbl"><input type="checkbox" id="dF5000" ${v("fragmin5000")?"checked":""}>Fragmin 5000</label>
+              <label class="chk-lbl"><input type="checkbox" id="dEpo" ${v("epo")?"checked":""}>Epo</label>
+              <label class="chk-lbl"><input type="checkbox" id="dVen" ${v("venofer")?"checked":""}>Venofer</label>
+              <span id="dUfBadge" class="badge b-ok">UF Advies: -</span>
+            </div>
+
+            <div style="margin-top:10px">
+              <label>Verslag</label>
+              <textarea class="sunken" id="dRep" placeholder="Verloop, bloeddruk, hartslag, bijzonderheden...">${v("report")}</textarea>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn raised" id="dCalcBtn" type="button">Herbereken Duur & UF</button>
+              <button class="btn raised" id="dSave" type="button">${editDialysisId ? "Bijwerken & Sync" : "Opslaan & Sync"}</button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Dialyselogs (${db.Dialysis.length})</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Status</th><th>Afspraak</th><th>Start</th><th>Stop</th><th>Duur</th><th>Vpk</th><th>Kant</th><th>Bed</th><th>Machine</th>
+                    <th>Pre</th><th>Post</th><th>Droog</th><th>UF Adv</th><th>UF Ing</th><th>UF Werk</th><th>Geschat</th>
+                    <th>F2500</th><th>F5000</th><th>Epo</th><th>Ven</th><th>Shunt meting</th><th>Shunt res</th><th>Verslag</th><th>Actie</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${db.Dialysis.map(d => {
+                    const ufN = Number(d.ufAdvice);
+                    const cls = isNaN(ufN) ? "b-ok" : (ufN >= 4.5 ? "b-err" : ufN >= 4.0 ? "b-warn" : "b-ok");
+                    return `
+                      <tr>
+                        <td>${d.status||"-"}</td>
+                        <td>${fmtDT(d.appointmentDT)}</td>
+                        <td>${fmtDT(d.startDT)}</td>
+                        <td>${fmtDT(d.stopDT)}</td>
+                        <td>${d.duration||"-"}</td>
+                        <td>${d.nurse||"-"}</td>
+                        <td>${d.side||"-"}</td>
+                        <td>${d.bed||"-"}</td>
+                        <td>${d.machine||"-"}</td>
+                        <td>${d.preWeight||"-"}</td>
+                        <td>${d.postWeight||"-"}</td>
+                        <td>${d.dryWeight||"-"}</td>
+                        <td><span class="badge ${cls}">${d.ufAdvice||"-"}</span></td>
+                        <td>${d.ufSet||"-"}</td>
+                        <td>${d.ufActual||"-"}</td>
+                        <td>${d.estimatedWeight||"-"}</td>
+                        <td>${d.fragmin2500?"Ja":"-"}</td>
+                        <td>${d.fragmin5000?"Ja":"-"}</td>
+                        <td>${d.epo?"Ja":"-"}</td>
+                        <td>${d.venofer?"Ja":"-"}</td>
+                        <td>${d.shuntFlowMeasure||"-"}</td>
+                        <td>${d.shuntFlowResult||"-"}</td>
+                        <td>${d.report||"-"}</td>
+                        <td>
+                          <button class="btn raised btn-sm" data-edit-d="${d.id}">Bewerk</button>
+                          <button class="btn raised btn-sm btn-danger" data-del-d="${d.id}">X</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("") || `<tr><td colspan="24">Geen dialysesessies</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const refreshCalc = () => {
+          const dur = calcDuration(dStart.value, dStop.value);
+          if (dur && !dDur.dataset.manual) dDur.value = dur;
+          const pre = parseFloat(dPre.value);
+          const dry = parseFloat(dDry.value);
+          const badge = document.getElementById("dUfBadge");
+          if (!isNaN(pre) && !isNaN(dry)) {
+            const uf = Number((pre - dry + 0.3).toFixed(2));
+            if (!dUfAdv.dataset.manual) dUfAdv.value = uf.toFixed(2);
+            badge.className = "badge " + (uf >= 4.5 ? "b-err" : uf >= 4.0 ? "b-warn" : "b-ok");
+            badge.textContent = `UF Advies: ${uf.toFixed(2)} L`;
+          }
+        };
+
+        dStart.addEventListener("change", refreshCalc);
+        dStop.addEventListener("change", refreshCalc);
+        dPre.addEventListener("input", refreshCalc);
+        dDry.addEventListener("input", refreshCalc);
+        dDur.addEventListener("input", () => { dDur.dataset.manual = "1"; });
+        dUfAdv.addEventListener("input", () => { dUfAdv.dataset.manual = "1"; });
+        document.getElementById("dCalcBtn").onclick = () => {
+          delete dDur.dataset.manual;
+          delete dUfAdv.dataset.manual;
+          refreshCalc();
+        };
+        refreshCalc();
+
+        if (editDialysisId) {
+          document.getElementById("dCancel").onclick = () => { editDialysisId = null; render(); };
+        }
+
+        document.getElementById("dSave").onclick = () => {
+          const pre = parseFloat(dPre.value);
+          const dry = parseFloat(dDry.value) || dryDefault;
+          const computedUf = !isNaN(pre) ? Number((pre - dry + 0.3).toFixed(2)) : "";
+          const entry = {
+            id: editDialysisId || Date.now(),
+            status: dStatus.value,
+            appointmentDT: dAppt.value,
+            startDT: dStart.value,
+            stopDT: dStop.value,
+            duration: dDur.value.trim() || calcDuration(dStart.value, dStop.value),
+            nurse: dNurse.value.trim(),
+            side: dSide.value,
+            bed: dBed.value.trim(),
+            machine: dMach.value.trim(),
+            preWeight: dPre.value,
+            postWeight: dPost.value,
+            dryWeight: dDry.value || dryDefault,
+            ufAdvice: dUfAdv.value !== "" ? dUfAdv.value : computedUf,
+            ufSet: dUfSet.value,
+            ufActual: dUfAct.value,
+            estimatedWeight: dEst.value,
+            fragmin2500: dF2500.checked,
+            fragmin5000: dF5000.checked,
+            epo: dEpo.checked,
+            venofer: dVen.checked,
+            shuntFlowMeasure: dShMeas.value.trim(),
+            shuntFlowResult: dShRes.value.trim(),
+            report: dRep.value.trim()
+          };
+          if (editDialysisId) {
+            db.Dialysis = db.Dialysis.map(x => String(x.id) === String(editDialysisId) ? entry : x);
+            editDialysisId = null;
+          } else {
+            db.Dialysis.unshift(entry);
+          }
+          push(); render();
+        };
+
+        el.querySelectorAll("[data-edit-d]").forEach(btn => btn.onclick = () => {
+          editDialysisId = btn.dataset.editD;
+          render();
+        });
+        el.querySelectorAll("[data-del-d]").forEach(btn => btn.onclick = () => {
+          if (!confirm("Dialysesessie verwijderen?")) return;
+          db.Dialysis = db.Dialysis.filter(x => String(x.id) !== btn.dataset.delD);
+          if (String(editDialysisId) === btn.dataset.delD) editDialysisId = null;
+          push(); render();
+        });
       } else if (cur === "export") {
         el.innerHTML = `
           <div class="group">
@@ -712,13 +944,13 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
                 </div>
               </div>
             </div>
-            <div style="margin-top:12px;display:flex;gap:14px;flex-wrap:wrap">
-              <label style="display:flex;align-items:center"><input type="checkbox" id="chkFluid" checked>Vocht</label>
-              <label style="display:flex;align-items:center"><input type="checkbox" id="chkDial" checked>Dialyse</label>
-              <label style="display:flex;align-items:center"><input type="checkbox" id="chkRides" checked>Ritten</label>
-              <label style="display:flex;align-items:center"><input type="checkbox" id="chkAgenda">Agenda</label>
-              <label style="display:flex;align-items:center"><input type="checkbox" id="chkArch">Archief</label>
-              <label style="display:flex;align-items:center"><input type="checkbox" id="chkLoc">Locator</label>
+            <div class="checks-row">
+              <label class="chk-lbl"><input type="checkbox" id="chkFluid" checked>Vocht</label>
+              <label class="chk-lbl"><input type="checkbox" id="chkDial" checked>Dialyse</label>
+              <label class="chk-lbl"><input type="checkbox" id="chkRides" checked>Ritten</label>
+              <label class="chk-lbl"><input type="checkbox" id="chkAgenda">Agenda</label>
+              <label class="chk-lbl"><input type="checkbox" id="chkArch">Archief</label>
+              <label class="chk-lbl"><input type="checkbox" id="chkLoc">Locator</label>
             </div>
             <div style="margin-top:14px">
               <button class="btn raised" id="btnPdf">🖨 Genereer Matrix PDF (Printvenster)</button>
@@ -742,34 +974,6 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
             }
           });
         };
-      } else if (cur === "dialyse") {
-        const dry = Number(db.Config.dryWeight || 109);
-        el.innerHTML = `
-          <div class="group"><div class="group-title">Dialyse & UF (Drooggewicht: ${dry} kg)</div>
-            <div class="grid-3">
-              <div><label>Startdatum (nacht)</label><input class="sunken" id="dS" type="date" value="${today()}"></div>
-              <div><label>Einddatum (ochtend)</label><input class="sunken" id="dE" type="date" value="${today()}"></div>
-              <div><label>Voorgewicht (kg)</label><input class="sunken" id="dP" type="number" step="0.1"></div>
-              <div><label>Bloeddruk boven</label><input class="sunken" id="dSys" type="number"></div>
-              <div><label>Bloeddruk onder</label><input class="sunken" id="dDia" type="number"></div>
-              <div><label>Hartslag</label><input class="sunken" id="dHr" type="number"></div>
-            </div>
-            <div style="margin-top:10px"><button class="btn raised" id="dSave">Opslaan & Sync</button></div>
-          </div>
-          <div class="group"><div class="group-title">Historie</div>
-            <table><thead><tr><th>Datums</th><th>Voor</th><th>UF Advies</th><th>BD / HR</th></tr></thead><tbody>
-              ${db.Dialysis.map(d => {
-                const cls = d.uf >= 4.5 ? "b-err" : d.uf >= 4.0 ? "b-warn" : "b-ok";
-                return `<tr><td>${d.dateStart} → ${d.dateEnd}</td><td>${d.preWeight} kg</td><td><span class="badge ${cls}">${Number(d.uf).toFixed(1)} L</span></td><td>${d.sys||"-"}/${d.dia||"-"} · ${d.hr||"-"}</td></tr>`;
-              }).join("") || `<tr><td colspan="4">Geen metingen</td></tr>`}
-            </tbody></table>
-          </div>
-        `;
-        document.getElementById("dSave").onclick = () => {
-          const pre = parseFloat(document.getElementById("dP").value); if (isNaN(pre)) return;
-          db.Dialysis.unshift({ id: Date.now(), dateStart: dS.value, dateEnd: dE.value, preWeight: pre, uf: Number((pre - dry + 0.3).toFixed(2)), sys: dSys.value, dia: dDia.value, hr: dHr.value });
-          push(); render();
-        };
       } else if (cur === "ritten") {
         el.innerHTML = `
           <div class="group"><div class="group-title">Nieuwe rit</div>
@@ -783,12 +987,12 @@ AANGEMAAKT: ${new Date().toLocaleString("nl-NL")}
             <div style="margin-top:10px"><button class="btn raised" id="rSave">Opslaan & Sync</button></div>
           </div>
           <div class="group"><div class="group-title">Rittenlog</div>
-            <table><thead><tr><th>Datum</th><th>Categorie</th><th>Bestuurder</th><th>Route</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>Datum</th><th>Categorie</th><th>Bestuurder</th><th>Route</th></tr></thead><tbody>
               ${db.Rides.map(r => {
                 const priv = r.category === "Prive" || /luuk|jenny/i.test(r.driver || "");
                 return `<tr><td>${r.date}</td><td><span class="badge ${priv ? "b-priv" : "b-ok"}">${r.category}</span></td><td>${r.driver||"-"}</td><td>${r.from||"?"} → ${r.to||"?"}</td></tr>`;
               }).join("") || `<tr><td colspan="4">Geen ritten</td></tr>`}
-            </tbody></table>
+            </tbody></table></div>
           </div>
         `;
         document.getElementById("rSave").onclick = () => {
